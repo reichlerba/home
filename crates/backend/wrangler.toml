@@ -1,0 +1,12 @@
+name = "backend"
+main = "build/index.js"
+compatibility_date = "2026-12-03"
+
+[build]
+command = "cargo install -q \"worker-build@^0.9\" && worker-build --release --panic-unwind"
+
+[[d1_databases]]
+binding = "database"
+database_name = "home-db"
+database_id = "b1783bf3-4883-4ec7-8551-30234cb71add"
+migrations_dir = "../../migrations"

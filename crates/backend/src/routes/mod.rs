@@ -1,13 +1,35 @@
-use worker::{console_error, Env, Response, Result};
+use worker::{console_error, Cors, Env, Method, Response, Result};
 
 use crate::database;
+
+fn cors() -> Cors {
+    Cors::default()
+        .with_origins(["https://reichlerba.github.io"])
+        .with_methods([
+            Method::Get,
+            Method::Post,
+            Method::Put,
+            Method::Patch,
+            Method::Delete,
+            Method::Options,
+        ])
+        .with_allowed_headers([
+            "Content-Type",
+            "Authorization",
+        ])
+        .with_max_age(86400)
+}
 
 pub async fn handle(
     method: &str,
     path: &str,
     env: &Env,
 ) -> Result<Response> {
-    match (method, path) {
+    let response = match (method, path) {
+        ("OPTIONS", _) => {
+            Response::empty().map(|response| response.with_status(204))
+        }
+
         ("GET", "/api/health") => {
             Response::from_json(&serde_json::json!({
                 "status": "ok"
@@ -57,5 +79,7 @@ pub async fn handle(
             }))
             .map(|response| response.with_status(405))
         }
-    }
+    }?;
+
+    response.with_cors(&cors())
 }

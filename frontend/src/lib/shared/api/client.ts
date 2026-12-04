@@ -3,6 +3,11 @@
 // Authentication headers
 // Common request handling
 // Error handling
+
+const API_BASE_URL = (
+    import.meta.env.VITE_API_BASE_URL ?? ''
+).replace(/\/+$/, '');
+
 export class ApiError extends Error {
     constructor(
         message: string,
@@ -24,7 +29,7 @@ export async function apiGet<T>(path: string): Promise<T> {
         throw new Error(`API path must begin with '/': ${path}`);
     }
 
-    const response = await fetch(path, {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
         method: 'GET',
         headers: {
             Accept: 'application/json'

@@ -13,7 +13,7 @@ export default defineConfig({
             paths: {
                 base: process.argv.includes('dev')
                     ? ''
-                    : (process.env.BASE_PATH ?? '')
+                    : (process.env.BASE_PATH ?? '') as `/${string}`
             },
             compilerOptions: {
                 runes: ({ filename }) =>

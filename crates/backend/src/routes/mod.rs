@@ -1,10 +1,13 @@
-use worker::{console_error, Cors, Env, Method, Response, Result};
+use serde::Deserialize;
+use worker::{Cors, Env, Method, Request, Response, Result, console_error};
 
-use crate::database;
+use crate::{auth, database, services};
 
 fn cors() -> Cors {
+    let origin = "http://localhost:5173";
+
     Cors::default()
-        .with_origins(["https://reichlerba.github.io"])
+        .with_origins([origin])
         .with_methods([
             Method::Get,
             Method::Post,
@@ -13,72 +16,178 @@ fn cors() -> Cors {
             Method::Delete,
             Method::Options,
         ])
-        .with_allowed_headers([
-            "Content-Type",
-            "Authorization",
-        ])
+        .with_allowed_headers(["Content-Type", "Authorization"])
         .with_max_age(86400)
 }
 
-pub async fn handle(
-    method: &str,
-    path: &str,
-    env: &Env,
-) -> Result<Response> {
-    let response = match (method, path) {
-        ("OPTIONS", _) => {
-            Response::empty().map(|response| response.with_status(204))
+#[derive(Deserialize)]
+struct EnrollmentRequest {
+    enrollment_secret: String,
+    device_name: String,
+}
+
+#[derive(Deserialize)]
+struct RevokeDeviceRequest {
+    device_id: i64,
+}
+
+async fn authenticated_device_id(request: &Request, env: &Env) -> Result<Option<i64>> {
+    let Some(token) = auth::bearer_token(request)? else {
+        return Ok(None);
+    };
+
+    auth::authenticate_device(env, &token).await
+}
+
+fn json_error(message: &str, status: u16) -> Result<Response> {
+    Response::from_json(&serde_json::json!({
+        "error": message
+    }))
+    .map(|response| response.with_status(status))
+}
+
+async fn handle_enrollment(request: &mut Request, env: &Env) -> Result<Response> {
+    let body = match request.json::<EnrollmentRequest>().await {
+        Ok(body) => body,
+        Err(_) => {
+            return json_error("Invalid JSON request body", 400);
+        }
+    };
+
+    let outcome = match services::device::enroll_device(
+        env,
+        &body.enrollment_secret,
+        &body.device_name,
+    )
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            console_error!("Device enrollment failed: {:?}", error);
+            return json_error("Device enrollment failed", 500);
+        }
+    };
+
+    match outcome {
+        services::device::EnrollmentOutcome::InvalidSecret => {
+            json_error("Invalid enrollment secret", 403)
         }
 
-        ("GET", "/api/health") => {
-            Response::from_json(&serde_json::json!({
-                "status": "ok"
-            }))
+        services::device::EnrollmentOutcome::InvalidDeviceName => {
+            json_error("Device name must contain 1 to 40 characters", 400)
         }
 
-        ("GET", "/api/db-test") => {
-            match database::connection_probe(env).await {
-                Ok(Some(1)) => {
-                    Response::from_json(&serde_json::json!({
-                        "status": "ok",
-                        "database": "connected",
-                        "result": 1
-                    }))
-                }
-
-                Ok(_) => {
-                    Response::from_json(&serde_json::json!({
-                        "status": "error",
-                        "database": "unexpected query result"
-                    }))
-                    .map(|response| response.with_status(500))
-                }
-
-                Err(error) => {
-                    console_error!("D1 connection probe failed: {:?}", error);
-
-                    Response::from_json(&serde_json::json!({
-                        "status": "error",
-                        "database": "query failed"
-                    }))
-                    .map(|response| response.with_status(500))
-                }
-            }
+        services::device::EnrollmentOutcome::DeviceLimitReached => {
+            json_error("Maximum active device limit reached", 409)
         }
 
-        ("GET", _) => {
-            Response::from_json(&serde_json::json!({
-                "error": "not found"
-            }))
-            .map(|response| response.with_status(404))
-        }
+        services::device::EnrollmentOutcome::Created {
+            device_id,
+            device_name,
+            token,
+        } => Response::from_json(&serde_json::json!({
+            "device_id": device_id,
+            "device_name": device_name,
+            "token": token
+        })),
+    }
+}
 
-        _ => {
-            Response::from_json(&serde_json::json!({
-                "error": "method not allowed"
-            }))
-            .map(|response| response.with_status(405))
+async fn handle_device_list(request: &Request, env: &Env) -> Result<Response> {
+    let Some(_device_id) = authenticated_device_id(request, env).await? else {
+        return json_error("Authentication required", 401);
+    };
+
+    match services::device::list_devices(env).await {
+        Ok(devices) => Response::from_json(&serde_json::json!({
+            "devices": devices
+        })),
+
+        Err(error) => {
+            console_error!("Device listing failed: {:?}", error);
+            json_error("Unable to list devices", 500)
         }
+    }
+}
+
+async fn handle_device_revocation(request: &mut Request, env: &Env) -> Result<Response> {
+    let Some(_device_id) = authenticated_device_id(request, env).await? else {
+        return json_error("Authentication required", 401);
+    };
+
+    let body = match request.json::<RevokeDeviceRequest>().await {
+        Ok(body) => body,
+        Err(_) => {
+            return json_error("Invalid JSON request body", 400);
+        }
+    };
+
+    if body.device_id <= 0 {
+        return json_error("Invalid device ID", 400);
+    }
+
+    match services::device::revoke_device(env, body.device_id).await {
+        Ok(true) => Response::from_json(&serde_json::json!({
+            "revoked": true,
+            "device_id": body.device_id
+        })),
+
+        Ok(false) => json_error("Device not found or already revoked", 404),
+
+        Err(error) => {
+            console_error!("Device revocation failed: {:?}", error);
+            json_error("Unable to revoke device", 500)
+        }
+    }
+}
+
+async fn handle_db_test(request: &Request, env: &Env) -> Result<Response> {
+    let Some(_device_id) = authenticated_device_id(request, env).await? else {
+        return json_error("Authentication required", 401);
+    };
+
+    match database::connection_probe(env).await {
+        Ok(Some(1)) => Response::from_json(&serde_json::json!({
+            "status": "ok",
+            "database": "connected",
+            "result": 1
+        })),
+
+        Ok(_) => json_error("Unexpected database query result", 500),
+
+        Err(error) => {
+            console_error!("D1 connection probe failed: {:?}", error);
+            json_error("Database query failed", 500)
+        }
+    }
+}
+
+pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
+    let method = request.method().to_string();
+    let path = request.path();
+
+    let response = match (method.as_str(), path.as_str()) {
+        ("OPTIONS", _) => Response::empty().map(|response| response.with_status(204)),
+
+        // Public endpoint: does not expose private application data.
+        ("GET", "/api/health") => Response::from_json(&serde_json::json!({
+            "status": "ok"
+        })),
+
+        // Enrollment requires the server-side enrollment secret.
+        ("POST", "/api/devices/enroll") => handle_enrollment(request, env).await,
+
+        // These endpoints require a valid device token.
+        ("GET", "/api/devices") => handle_device_list(request, env).await,
+
+        ("POST", "/api/devices/revoke") => handle_device_revocation(request, env).await,
+
+        // Temporary protected database diagnostic endpoint.
+        ("GET", "/api/db-test") => handle_db_test(request, env).await,
+
+        ("GET", _) => json_error("Not found", 404),
+
+        _ => json_error("Method not allowed", 405),
     }?;
 
     response.with_cors(&cors())

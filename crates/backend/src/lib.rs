@@ -6,9 +6,6 @@ mod services;
 use worker::*;
 
 #[event(fetch)]
-async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    let method = req.method().to_string();
-    let path = req.path();
-
-    routes::handle(&method, &path, &env).await
+async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    routes::handle(&mut req, &env).await
 }

@@ -3,21 +3,29 @@ use worker::{Cors, Env, Method, Request, Response, Result, console_error};
 
 use crate::{auth, database, services};
 
-fn cors() -> Cors {
-    let origin = "http://localhost:5173";
+fn cors(req: &Request) -> Cors {
+    let allowed_origins = ["http://localhost:5173", "https://reichlerba.github.io"];
 
-    Cors::default()
-        .with_origins([origin])
-        .with_methods([
-            Method::Get,
-            Method::Post,
-            Method::Put,
-            Method::Patch,
-            Method::Delete,
-            Method::Options,
-        ])
-        .with_allowed_headers(["Content-Type", "Authorization"])
-        .with_max_age(86400)
+    let origin = req.headers().get("Origin").ok().flatten();
+
+    let selected_origin = origin.filter(|o| allowed_origins.contains(&o.as_str()));
+
+    match selected_origin {
+        Some(origin) => Cors::default()
+            .with_origins([origin])
+            .with_methods([
+                Method::Get,
+                Method::Post,
+                Method::Put,
+                Method::Patch,
+                Method::Delete,
+                Method::Options,
+            ])
+            .with_allowed_headers(["Content-Type", "Authorization"])
+            .with_max_age(86400),
+
+        None => Cors::default(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -190,5 +198,5 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
         _ => json_error("Method not allowed", 405),
     }?;
 
-    response.with_cors(&cors())
+    response.with_cors(&cors(request))
 }

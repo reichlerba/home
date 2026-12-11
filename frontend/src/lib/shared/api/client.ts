@@ -131,3 +131,27 @@ export async function apiPost<T>(
         ...options
     });
 }
+
+/**
+ * Sends an authenticated PUT request.
+ */
+export async function apiPut<T>(
+    path: string,
+    body: unknown
+): Promise<T> {
+    return apiRequest<T>(path, {
+        method: 'PUT',
+        body
+    });
+}
+
+/**
+ * Sends an authenticated DELETE request.
+ */
+export async function apiDelete<T>(
+    path: string
+): Promise<T> {
+    return apiRequest<T>(path, {
+        method: 'DELETE'
+    });
+}

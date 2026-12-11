@@ -3,6 +3,8 @@ use worker::{Cors, Env, Method, Request, Response, Result, console_error};
 
 use crate::{auth, database, services};
 
+mod inject;
+
 fn cors(req: &Request) -> Cors {
     let allowed_origins = ["http://localhost:5173", "https://reichlerba.github.io"];
 
@@ -39,7 +41,7 @@ struct RevokeDeviceRequest {
     device_id: i64,
 }
 
-async fn authenticated_device_id(request: &Request, env: &Env) -> Result<Option<i64>> {
+pub(super) async fn authenticated_device_id(request: &Request, env: &Env) -> Result<Option<i64>> {
     let Some(token) = auth::bearer_token(request)? else {
         return Ok(None);
     };
@@ -47,7 +49,7 @@ async fn authenticated_device_id(request: &Request, env: &Env) -> Result<Option<
     auth::authenticate_device(env, &token).await
 }
 
-fn json_error(message: &str, status: u16) -> Result<Response> {
+pub(super) fn json_error(message: &str, status: u16) -> Result<Response> {
     Response::from_json(&serde_json::json!({
         "error": message
     }))
@@ -189,6 +191,21 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
         ("GET", "/api/devices") => handle_device_list(request, env).await,
 
         ("POST", "/api/devices/revoke") => handle_device_revocation(request, env).await,
+
+        // Injection API.
+        ("GET", "/api/injections") => inject::handle_get(request, env).await,
+
+        ("POST", "/api/injections") => inject::handle_record(request, env).await,
+
+        ("PUT", "/api/injections/settings") => inject::handle_update_settings(request, env).await,
+
+        ("PUT", "/api/injections/reminder") => inject::handle_set_reminder(request, env).await,
+
+        ("DELETE", "/api/injections/reminder") => inject::handle_clear_reminder(request, env).await,
+
+        ("POST", "/api/injections/inventory/adjust") => {
+            inject::handle_adjust_inventory(request, env).await
+        }
 
         // Temporary protected database diagnostic endpoint.
         ("GET", "/api/db-test") => handle_db_test(request, env).await,

@@ -262,6 +262,136 @@ Always verify the target before applying migrations. Local and remote D1 databas
 
 ---
 
+## Injection Persistence
+
+### Shared Data Model
+
+The Injection feature uses shared application data.
+
+All authorized devices access the same:
+- Injection history.
+- Injection settings.
+- Pen inventory.
+- Manual reminder override.
+
+There is no per-device partition of Injection data.
+
+Device IDs are stored only as audit metadata, identifying which device
+recorded an injection. Device authentication does not select a separate
+Injection dataset.
+
+### Tables
+
+#### injections
+
+Stores historical injection events.
+
+Each event contains:
+- `injection_id`: Database-generated primary key.
+- `request_id`: Unique client-generated idempotency key.
+- `occurred_at_utc_ms`: Actual injection instant as Unix epoch milliseconds.
+- `local_date`: Local calendar date at the time of injection.
+- `local_time`: Local clock time at the time of injection.
+- `time_zone`: IANA timezone identifier supplied by the phone.
+- `side`: `left` or `right`.
+- `created_by_device_id`: Device that recorded the event.
+- `post_process_pending`: Internal marker used by the atomic recording batch.
+- `inventory_decremented`: Internal marker indicating whether this event
+  actually decremented inventory.
+
+The internal processing columns must not be exposed through the API.
+
+The history is append-only through the normal application API. The application
+does not edit or delete an actual injection event.
+
+`request_id` is unique and provides retry safety. Repeating the same request
+must not create another event or decrement inventory again. Reusing the same
+request ID with different event data is a conflict.
+
+#### injection_settings
+
+Contains one application-wide settings row, identified by `id = 1`.
+
+Fields:
+- `interval_days`: Recommended interval in calendar days; defaults to 14.
+- `reminder_time`: Configured local reminder time; defaults to `16:00`.
+- `override_date`: Optional manual reminder date.
+- `override_time`: Optional manual reminder time.
+
+The override date and time must either both be present or both be NULL.
+
+The calculated recommendation is not persisted. It is derived from the latest
+injection and the configured settings.
+
+A manual reminder override is independent of the calculated recommendation.
+Recording a new injection clears the override. Updating the interval or
+configured reminder time does not clear it.
+
+#### injection_inventory
+
+Contains one application-wide inventory row, identified by `id = 1`.
+
+`pens_remaining` is an integer between 0 and 65535, inclusive. It defaults to 3.
+
+Positive inventory adjustments add pens. Negative adjustments remove pens.
+The database performs the adjustment conditionally so the count cannot become
+negative or exceed the supported range.
+
+### Recording an Injection Atomically
+
+Recording an injection must use a single D1 batch.
+
+The batch:
+1. Inserts the event if its request ID is new.
+2. Decrements inventory only if the count is greater than zero.
+3. Records whether this event actually decremented inventory.
+4. Clears the manual reminder override for a newly inserted event.
+5. Marks the event's internal post-processing as complete.
+
+D1 executes the batch statements in order within one transaction. If a
+statement fails, the complete batch is rolled back.
+
+An actual injection must still be recorded when `pens_remaining` is zero.
+In that case, inventory remains zero and the event records that it did not
+decrement inventory. The API reports an inventory warning; it does not reject
+the injection.
+
+The unique request ID and internal processing marker make retries safe.
+A duplicate request does not decrement inventory or clear a later reminder
+override.
+
+### Read Consistency
+
+Loading Injection state uses a D1 session anchored with `first-primary`.
+Settings, inventory, and history are read sequentially through that session.
+
+This avoids constructing a feature response from unrelated, potentially
+stale database reads.
+
+### Database Access Boundary
+
+All SQL for Injection persistence belongs in:
+
+`crates/backend/src/database/inject.rs`
+
+Services must call database functions rather than execute SQL directly.
+Routes must call services rather than access D1 directly.
+The domain crate must not depend on D1 or database-specific records.
+
+### Migration
+
+The Injection schema is introduced by:
+
+`migrations/0002_create_injections.sql`
+
+Migrations are immutable after they have been applied to a database. Future
+schema changes must use a new migration.
+
+Apply the local migration before testing the feature. Apply the remote
+migration before deploying Worker code that depends on it.
+
+---
+
 ## 6. Implementing Database Access
 
 Database access belongs in `crates/backend/src/database/`.

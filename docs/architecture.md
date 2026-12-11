@@ -15,6 +15,19 @@ The frontend communicates with the backend through HTTPS API requests. The backe
 
 The frontend is publicly accessible, but the backend and database must not provide unrestricted access to application data.
 
+### Shared Application Data
+
+The application is intended for a small number of explicitly authorized devices.
+All enrolled devices access the same application data.
+
+Device authentication identifies and authorizes the requesting device. It does
+not identify a separate user dataset.
+
+Feature data must not be partitioned by device ID. Device IDs may be stored as
+audit metadata, such as identifying which device recorded an injection.
+
+The backend is authoritative for all shared state.
+
 ### Dependency Direction
 
 Dependencies must follow this direction:
@@ -255,6 +268,24 @@ The backend must invoke the appropriate domain operations before persisting chan
 
 Avoid maintaining independent implementations of the same business rules in TypeScript and Rust.
 
+### Injection Domain
+
+The injection domain owns:
+- Injection side and injection history concepts.
+- Validated local date and time types.
+- Injection interval validation.
+- Side alternation.
+- Recommended next-injection calculations.
+- Manual reminder override semantics.
+
+Scheduling calculations use local calendar dates rather than elapsed seconds.
+
+An injection recorded before 04:00 local time uses the preceding calendar date
+as the scheduling base. An injection at exactly 04:00 uses its actual date.
+
+With no injection history, the recommendation is tomorrow at the configured
+reminder time, using the left side.
+
 ### Application Operations
 
 Backend services coordinate application operations using the following general sequence:
@@ -270,6 +301,21 @@ Backend services coordinate application operations using the following general s
 Not every operation requires every step.
 
 Operations that modify related data must be performed atomically when necessary to prevent inconsistent state.
+
+### Injection Application Operations
+
+The injection service coordinates:
+- Loading shared injection history, settings, and inventory.
+- Calling domain scheduling operations.
+- Recording injection events.
+- Updating inventory.
+- Managing the manual reminder override.
+
+Recording an injection must be atomic across history insertion, inventory
+decrement, and reminder override reset.
+
+Use D1 batch operations for this multi-statement write. Use a unique request ID
+to make retries idempotent.
 
 ### Database Design
 
@@ -378,6 +424,21 @@ Configure SvelteKit for static deployment and account for the hosting provider's
 Do not assume that browser capabilities, notifications, background execution, or storage behavior are identical between Android and iOS. Implement platform-dependent behavior in the frontend and isolate it from domain logic.
 
 The backend must remain functional independently of the frontend's hosting provider.
+
+### Injection Feature
+
+The Injection feature is implemented under:
+frontend/src/lib/features/inject/
+
+Its route is:
+frontend/src/routes/inject/+page.svelte
+
+The persistent application navigation is owned by the root layout and
+implemented under:
+frontend/src/lib/shared/navigation/
+
+The frontend may format and validate input for usability, but it must not
+calculate authoritative injection recommendations.
 
 ---
 

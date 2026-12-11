@@ -1,3 +1,5 @@
+pub mod inject;
+
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsValue;
 use worker::{Env, Result};

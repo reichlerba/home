@@ -265,6 +265,21 @@ pub async fn record_injection(
     Ok(state)
 }
 
+/// Removes an injection from shared history.
+///
+/// If recording the injection decremented inventory, deletion restores
+/// the corresponding pen atomically in the database layer.
+pub async fn delete_injection(
+    env: &Env,
+    injection_id: i64,
+) -> std::result::Result<database::inject::DeleteInjectionResult, InjectServiceError> {
+    if injection_id <= 0 {
+        return Err(InjectServiceError::InvalidInput("Invalid injection ID"));
+    }
+
+    Ok(database::inject::delete_injection(env, injection_id).await?)
+}
+
 /// Adds or removes pens from the shared inventory.
 ///
 /// A negative delta is permitted only when the resulting count remains

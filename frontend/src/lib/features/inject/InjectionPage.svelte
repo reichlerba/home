@@ -6,6 +6,7 @@
     import {
         adjustInjectionInventory,
         clearInjectionReminder,
+        deleteInjection,
         getInjectionState,
         recordInjection,
         setInjectionReminder,
@@ -200,6 +201,40 @@
         }
     }
 
+    async function removeInjection(
+        injectionId: number,
+        localDate: string,
+        localTime: string
+    ): Promise<void> {
+        const confirmed = window.confirm(
+            `Delete the injection recorded on ${localDate} at ${localTime}?\n\n` +
+            'If this injection reduced your pen inventory, one pen will be restored.'
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        saving = true;
+        error = '';
+        message = '';
+
+        try {
+            await deleteInjection(injectionId);
+
+            // Reload the authoritative shared state from the backend.
+            await refreshState();
+
+            message = 'Injection removed from history.';
+        } catch (e) {
+            error = e instanceof Error
+                ? e.message
+                : 'Unable to delete injection.';
+        } finally {
+            saving = false;
+        }
+    }
+
     async function changeInventory(delta: number): Promise<void> {
         saving = true;
         error = '';
@@ -365,12 +400,28 @@
                 <ul class="history">
                     {#each injectionState.injections as injection (injection.injection_id)}
                         <li>
-                            <strong>
-                                {injection.local_date}
-                                at
-                                {injection.local_time}
-                            </strong>
-                            <span>{injection.side} side</span>
+                            <div class="history-details">
+                                <strong>
+                                    {injection.local_date}
+                                    at
+                                    {injection.local_time}
+                                </strong>
+
+                                <span>{injection.side} side</span>
+                            </div>
+
+                            <button
+                                class="delete-button"
+                                onclick={() => removeInjection(
+                                    injection.injection_id,
+                                    injection.local_date,
+                                    injection.local_time
+                                )}
+                                disabled={saving}
+                                aria-label={`Delete injection from ${injection.local_date}`}
+                            >
+                                Delete
+                            </button>
                         </li>
                     {/each}
                 </ul>
@@ -473,6 +524,18 @@
         gap: 0.4rem;
         padding: 0.6rem 0;
         border-bottom: 1px solid #eee;
+    }
+
+    .history-details {
+        display: grid;
+        gap: 0.25rem;
+    }
+
+    .delete-button {
+        min-height: 2.2rem;
+        padding: 0.4rem 0.75rem;
+        background: #a32b2b;
+        font-size: 0.85rem;
     }
 
     .error {

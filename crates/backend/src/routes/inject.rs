@@ -3,6 +3,7 @@ use worker::{Env, Request, Response, Result, console_error};
 
 use domain::inject::state::LocalDate;
 
+use crate::database::inject::DeleteInjectionResult;
 use crate::services::inject::{self, InjectServiceError, RecordInjectionInput};
 
 use super::{authenticated_device_id, json_error};
@@ -203,6 +204,36 @@ pub(super) async fn handle_adjust_inventory(request: &mut Request, env: &Env) ->
         Ok(pens_remaining) => Response::from_json(&serde_json::json!({
             "pens_remaining": pens_remaining
         })),
+
+        Err(error) => service_error_response(error),
+    }
+}
+
+/// DELETE /api/injections/{injection_id}
+///
+/// Deletes an injection from shared history. If that injection decremented
+/// inventory when it was recorded, the corresponding pen is restored.
+pub(super) async fn handle_delete(
+    request: &Request,
+    env: &Env,
+    injection_id: i64,
+) -> Result<Response> {
+    let Some(_device_id) = authenticated_device_id(request, env).await? else {
+        return json_error("Authentication required", 401);
+    };
+
+    match inject::delete_injection(env, injection_id).await {
+        Ok(DeleteInjectionResult::Deleted) => Response::from_json(&serde_json::json!({
+            "deleted": true,
+            "injection_id": injection_id
+        })),
+
+        Ok(DeleteInjectionResult::NotFound) => json_error("Injection not found", 404),
+
+        Ok(DeleteInjectionResult::InventoryLimitReached) => json_error(
+            "Cannot delete this injection because its pen cannot be restored within the inventory limit",
+            409,
+        ),
 
         Err(error) => service_error_response(error),
     }

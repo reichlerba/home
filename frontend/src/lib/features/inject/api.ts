@@ -106,6 +106,23 @@ export async function recordInjection(
     );
 }
 
+export interface DeleteInjectionResponse {
+    deleted: boolean;
+    injection_id: number;
+}
+
+export async function deleteInjection(
+    injectionId: number
+): Promise<DeleteInjectionResponse> {
+    if (!Number.isSafeInteger(injectionId) || injectionId <= 0) {
+        throw new Error('Invalid injection ID.');
+    }
+
+    return apiDelete<DeleteInjectionResponse>(
+        `/api/injections/${injectionId}`
+    );
+}
+
 /**
  * Updates the shared injection interval and reminder time.
  */

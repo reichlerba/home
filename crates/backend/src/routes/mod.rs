@@ -207,6 +207,18 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
             inject::handle_adjust_inventory(request, env).await
         }
 
+        ("DELETE", path) if path.starts_with("/api/injections/") => {
+            let id_part = path.strip_prefix("/api/injections/").unwrap_or("");
+
+            match id_part.parse::<i64>() {
+                Ok(injection_id) if injection_id > 0 => {
+                    inject::handle_delete(request, env, injection_id).await
+                }
+
+                _ => json_error("Invalid injection ID", 400),
+            }
+        }
+
         // Temporary protected database diagnostic endpoint.
         ("GET", "/api/db-test") => handle_db_test(request, env).await,
 

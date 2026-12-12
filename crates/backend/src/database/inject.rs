@@ -59,6 +59,13 @@ pub enum RecordInjectionResult {
     RequestIdConflict,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteInjectionResult {
+    Deleted,
+    NotFound,
+    InventoryLimitReached,
+}
+
 #[derive(Debug, Deserialize)]
 struct StoredInjectionOutcome {
     injection_id: i64,
@@ -294,6 +301,87 @@ pub async fn record_injection(
         injection_id: stored.injection_id,
         inventory_decremented: stored.inventory_decremented != 0,
     })
+}
+
+/// Deletes an injection and restores inventory if that event consumed a pen.
+///
+/// The inventory update and deletion run in one D1 batch. The DELETE checks
+/// whether the preceding UPDATE actually restored inventory before allowing
+/// removal of an event that had decremented inventory.
+pub async fn delete_injection(env: &Env, injection_id: i64) -> Result<DeleteInjectionResult> {
+    let db = env.d1("database")?;
+
+    // Distinguish an unknown ID from a deletion blocked by the inventory cap.
+    let existing = db
+        .prepare(
+            "
+            SELECT injection_id
+            FROM injections
+            WHERE injection_id = ?1
+            ",
+        )
+        .bind(&[JsValue::from_f64(injection_id as f64)])?
+        .first::<i64>(Some("injection_id"))
+        .await?;
+
+    if existing.is_none() {
+        return Ok(DeleteInjectionResult::NotFound);
+    }
+
+    let statements = vec![
+        // Restore a pen only if this injection originally decremented inventory.
+        // Do not exceed the supported u16 inventory range.
+        db.prepare(
+            "
+            UPDATE injection_inventory
+            SET pens_remaining = pens_remaining + 1
+            WHERE id = 1
+              AND pens_remaining < 65535
+              AND EXISTS (
+                  SELECT 1
+                  FROM injections
+                  WHERE injection_id = ?1
+                    AND inventory_decremented = 1
+              )
+            ",
+        )
+        .bind(&[JsValue::from_f64(injection_id as f64)])?,
+        // If inventory was decremented, only delete if the previous UPDATE
+        // actually restored it. If it was not decremented, delete normally.
+        db.prepare(
+            "
+            DELETE FROM injections
+            WHERE injection_id = ?1
+              AND (
+                  inventory_decremented = 0
+                  OR changes() > 0
+              )
+            ",
+        )
+        .bind(&[JsValue::from_f64(injection_id as f64)])?,
+    ];
+
+    // Both statements execute atomically. A failure rolls back both.
+    db.batch(statements).await?;
+
+    // If the record remains, inventory could not be restored safely.
+    let remaining = db
+        .prepare(
+            "
+            SELECT injection_id
+            FROM injections
+            WHERE injection_id = ?1
+            ",
+        )
+        .bind(&[JsValue::from_f64(injection_id as f64)])?
+        .first::<i64>(Some("injection_id"))
+        .await?;
+
+    if remaining.is_some() {
+        return Ok(DeleteInjectionResult::InventoryLimitReached);
+    }
+
+    Ok(DeleteInjectionResult::Deleted)
 }
 
 /// Adjusts the shared inventory by a signed delta.

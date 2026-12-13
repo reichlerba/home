@@ -4,16 +4,22 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+const basePath = process.argv.includes('dev')
+    ? ''
+    : (process.env.BASE_PATH ?? '').replace(/\/+$/, '');
+
 export default defineConfig({
+    // Vite uses a trailing slash for its public base.
+    base: basePath ? `${basePath}/` : '/',
+
     plugins: [
         sveltekit({
             adapter: adapter({
                 fallback: '404.html'
             }),
             paths: {
-                base: process.argv.includes('dev')
-                    ? ''
-                    : (process.env.BASE_PATH ?? '') as `/${string}`
+                // SvelteKit expects the base without a trailing slash.
+                base: basePath as `/${string}` | ''
             },
             compilerOptions: {
                 runes: ({ filename }) =>
@@ -23,6 +29,7 @@ export default defineConfig({
             }
         })
     ],
+
     server: {
         proxy: {
             '/api': {

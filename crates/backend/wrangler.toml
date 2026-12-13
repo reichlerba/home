@@ -10,3 +10,9 @@ binding = "database"
 database_name = "home-db"
 database_id = "b1783bf3-4883-4ec7-8551-30234cb71add"
 migrations_dir = "../../migrations"
+
+[vars]
+VAPID_SUBJECT = "https://reichlerba.github.io/home/"
+
+[triggers]
+crons = ["*/5 * * * *"]

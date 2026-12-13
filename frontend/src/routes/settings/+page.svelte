@@ -1,5 +1,6 @@
 <script lang="ts">
     import DeviceEnrollment from '#lib/shared/components/DeviceEnrollment.svelte';
+    import PushNotifications from '#lib/features/push/PushNotifications.svelte';
 </script>
 
 <svelte:head>
@@ -14,6 +15,8 @@
     <h1>Settings</h1>
 
     <DeviceEnrollment />
+
+    <PushNotifications />
 </section>
 
 <style>

@@ -4,6 +4,7 @@ use worker::{Cors, Env, Method, Request, Response, Result, console_error};
 use crate::{auth, database, services};
 
 mod inject;
+mod push;
 
 fn cors(req: &Request) -> Cors {
     let allowed_origins = ["http://localhost:5173", "https://reichlerba.github.io"];
@@ -217,6 +218,23 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
 
                 _ => json_error("Invalid injection ID", 400),
             }
+        }
+
+        // Push notifications.
+        ("GET", "/api/push/public-key") => {
+            push::handle_public_key(env).await
+        }
+
+        ("POST", "/api/push/subscribe") => {
+            push::handle_subscribe(request, env).await
+        }
+
+        ("PUT", "/api/push/timezone") => {
+            push::handle_time_zone(request, env).await
+        }
+
+        ("DELETE", "/api/push/subscribe") => {
+            push::handle_unsubscribe(request, env).await
         }
 
         // Temporary protected database diagnostic endpoint.

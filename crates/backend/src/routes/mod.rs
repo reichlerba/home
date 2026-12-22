@@ -3,6 +3,7 @@ use worker::{Cors, Env, Method, Request, Response, Result, console_error};
 
 use crate::{auth, database, services};
 
+mod grocery;
 mod inject;
 mod push;
 
@@ -221,20 +222,48 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
         }
 
         // Push notifications.
-        ("GET", "/api/push/public-key") => {
-            push::handle_public_key(env).await
+        ("GET", "/api/push/public-key") => push::handle_public_key(env).await,
+
+        ("POST", "/api/push/subscribe") => push::handle_subscribe(request, env).await,
+
+        ("PUT", "/api/push/timezone") => push::handle_time_zone(request, env).await,
+
+        ("DELETE", "/api/push/subscribe") => push::handle_unsubscribe(request, env).await,
+
+        ("GET", "/api/grocery") => grocery::handle_get(request, env).await,
+
+        ("POST", "/api/grocery") => grocery::handle_add(request, env).await,
+
+        ("DELETE", "/api/grocery/purchased") => grocery::handle_clear_purchased(request, env).await,
+
+        ("PUT", path) if path.starts_with("/api/grocery/") => {
+            let id_text = path.trim_start_matches("/api/grocery/");
+
+            match id_text.parse::<i64>() {
+                Ok(item_id) => grocery::handle_update(request, env, item_id).await,
+                Err(_) => json_error("Invalid grocery item ID", 400),
+            }
         }
 
-        ("POST", "/api/push/subscribe") => {
-            push::handle_subscribe(request, env).await
+        ("PATCH", path) if path.starts_with("/api/grocery/") => {
+            let suffix = path.trim_start_matches("/api/grocery/");
+
+            match suffix.strip_suffix("/checked") {
+                Some(id_text) => match id_text.parse::<i64>() {
+                    Ok(item_id) => grocery::handle_checked(request, env, item_id).await,
+                    Err(_) => json_error("Invalid grocery item ID", 400),
+                },
+                None => json_error("Unknown grocery endpoint", 404),
+            }
         }
 
-        ("PUT", "/api/push/timezone") => {
-            push::handle_time_zone(request, env).await
-        }
+        ("DELETE", path) if path.starts_with("/api/grocery/") => {
+            let id_text = path.trim_start_matches("/api/grocery/");
 
-        ("DELETE", "/api/push/subscribe") => {
-            push::handle_unsubscribe(request, env).await
+            match id_text.parse::<i64>() {
+                Ok(item_id) => grocery::handle_delete(request, env, item_id).await,
+                Err(_) => json_error("Invalid grocery item ID", 400),
+            }
         }
 
         // Temporary protected database diagnostic endpoint.

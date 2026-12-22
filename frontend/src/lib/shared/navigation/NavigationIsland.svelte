@@ -1,14 +1,19 @@
-
 <script lang="ts">
     import { page } from '$app/state';
     import { resolve } from '$app/paths';
 
     const injectionHref = resolve('/inject');
+    const groceryHref = resolve('/grocery');
     const settingsHref = resolve('/settings');
 
     let injectionActive = $derived(
         page.url.pathname === injectionHref ||
         page.url.pathname.startsWith(`${injectionHref}/`)
+    );
+
+    let groceryActive = $derived(
+        page.url.pathname === groceryHref ||
+        page.url.pathname.startsWith(`${groceryHref}/`)
     );
 
     let settingsActive = $derived(
@@ -25,6 +30,15 @@
     >
         <span class="nav-icon" aria-hidden="true">💉</span>
         <span>Injection</span>
+    </a>
+
+    <a
+        class:active={groceryActive}
+        href={groceryHref}
+        aria-current={groceryActive ? 'page' : undefined}
+    >
+        <span class="nav-icon" aria-hidden="true">🛒</span>
+        <span>Groceries</span>
     </a>
 
     <a
@@ -76,5 +90,13 @@
 
     .nav-icon {
         font-size: 1rem;
+    }
+
+    @media (max-width: 390px) {
+        a {
+            gap: 0.3rem;
+            padding: 0.6rem 0.65rem;
+            font-size: 0.8rem;
+        }
     }
 </style>

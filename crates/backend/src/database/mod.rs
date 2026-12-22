@@ -1,3 +1,4 @@
+pub mod grocery;
 pub mod inject;
 pub mod push;
 

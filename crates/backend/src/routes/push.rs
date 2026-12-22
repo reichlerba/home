@@ -1,4 +1,3 @@
-
 use serde::Deserialize;
 use serde_json::Value;
 use worker::{Env, Request, Response, Result};
@@ -21,19 +20,14 @@ struct TimeZoneRequest {
 /// GET /api/push/public-key
 ///
 /// Public endpoint. The VAPID public key is not a secret.
-pub(super) async fn handle_public_key(
-    env: &Env,
-) -> Result<Response> {
+pub(super) async fn handle_public_key(env: &Env) -> Result<Response> {
     match push::public_vapid_key(env) {
         Ok(public_key) => Response::from_json(&serde_json::json!({
             "public_key": public_key
         })),
 
         Err(error) => {
-            worker::console_error!(
-                "Unable to load VAPID public key: {:?}",
-                error
-            );
+            worker::console_error!("Unable to load VAPID public key: {:?}", error);
 
             json_error("Push notifications are not configured", 503)
         }
@@ -43,10 +37,7 @@ pub(super) async fn handle_public_key(
 /// POST /api/push/subscribe
 ///
 /// Saves the subscription for the authenticated device.
-pub(super) async fn handle_subscribe(
-    request: &mut Request,
-    env: &Env,
-) -> Result<Response> {
+pub(super) async fn handle_subscribe(request: &mut Request, env: &Env) -> Result<Response> {
     let Some(device_id) = authenticated_device_id(request, env).await? else {
         return json_error("Authentication required", 401);
     };
@@ -58,13 +49,7 @@ pub(super) async fn handle_subscribe(
         }
     };
 
-    match push::save_device_subscription(
-        env,
-        device_id,
-        &body.subscription,
-        &body.time_zone,
-    )
-    .await
+    match push::save_device_subscription(env, device_id, &body.subscription, &body.time_zone).await
     {
         Ok(()) => Response::from_json(&serde_json::json!({
             "subscribed": true
@@ -85,10 +70,7 @@ pub(super) async fn handle_subscribe(
 /// PUT /api/push/timezone
 ///
 /// Updates the last-known timezone for the authenticated device.
-pub(super) async fn handle_time_zone(
-    request: &mut Request,
-    env: &Env,
-) -> Result<Response> {
+pub(super) async fn handle_time_zone(request: &mut Request, env: &Env) -> Result<Response> {
     let Some(device_id) = authenticated_device_id(request, env).await? else {
         return json_error("Authentication required", 401);
     };
@@ -100,22 +82,13 @@ pub(super) async fn handle_time_zone(
         }
     };
 
-    match push::update_device_time_zone(
-        env,
-        device_id,
-        &body.time_zone,
-    )
-    .await
-    {
+    match push::update_device_time_zone(env, device_id, &body.time_zone).await {
         Ok(()) => Response::from_json(&serde_json::json!({
             "updated": true
         })),
 
         Err(error) => {
-            worker::console_error!(
-                "Unable to update device timezone: {:?}",
-                error
-            );
+            worker::console_error!("Unable to update device timezone: {:?}", error);
 
             json_error("Invalid timezone", 400)
         }
@@ -125,10 +98,7 @@ pub(super) async fn handle_time_zone(
 /// DELETE /api/push/subscribe
 ///
 /// Disables notifications for the authenticated device only.
-pub(super) async fn handle_unsubscribe(
-    request: &Request,
-    env: &Env,
-) -> Result<Response> {
+pub(super) async fn handle_unsubscribe(request: &Request, env: &Env) -> Result<Response> {
     let Some(device_id) = authenticated_device_id(request, env).await? else {
         return json_error("Authentication required", 401);
     };
@@ -139,10 +109,7 @@ pub(super) async fn handle_unsubscribe(
         })),
 
         Err(error) => {
-            worker::console_error!(
-                "Unable to delete push subscription: {:?}",
-                error
-            );
+            worker::console_error!("Unable to delete push subscription: {:?}", error);
 
             json_error("Unable to disable notifications", 500)
         }

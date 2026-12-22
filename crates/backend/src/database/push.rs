@@ -1,4 +1,3 @@
-
 use serde::Deserialize;
 use wasm_bindgen::JsValue;
 use worker::{Env, Result};
@@ -51,11 +50,7 @@ pub async fn save_subscription(
 /// Updates the timezone of an existing subscription.
 ///
 /// If notifications are not enabled on this device, no row is updated.
-pub async fn update_time_zone(
-    env: &Env,
-    device_id: i64,
-    time_zone: &str,
-) -> Result<bool> {
+pub async fn update_time_zone(env: &Env, device_id: i64, time_zone: &str) -> Result<bool> {
     let db = env.d1("database")?;
 
     let result = db
@@ -80,10 +75,7 @@ pub async fn update_time_zone(
 }
 
 /// Removes a device's push subscription.
-pub async fn delete_subscription(
-    env: &Env,
-    device_id: i64,
-) -> Result<()> {
+pub async fn delete_subscription(env: &Env, device_id: i64) -> Result<()> {
     let db = env.d1("database")?;
 
     db.prepare(
@@ -102,9 +94,7 @@ pub async fn delete_subscription(
 /// Lists subscriptions belonging only to active devices.
 ///
 /// Revoked devices are deliberately excluded.
-pub async fn list_active_subscriptions(
-    env: &Env,
-) -> Result<Vec<PushSubscriptionRecord>> {
+pub async fn list_active_subscriptions(env: &Env) -> Result<Vec<PushSubscriptionRecord>> {
     let db = env.d1("database")?;
 
     let result = db
@@ -128,11 +118,7 @@ pub async fn list_active_subscriptions(
 }
 
 /// Checks whether a reminder was already accepted by the push service.
-pub async fn has_delivery(
-    env: &Env,
-    device_id: i64,
-    reminder_key: &str,
-) -> Result<bool> {
+pub async fn has_delivery(env: &Env, device_id: i64, reminder_key: &str) -> Result<bool> {
     let db = env.d1("database")?;
 
     let result = db
@@ -155,11 +141,7 @@ pub async fn has_delivery(
 }
 
 /// Records that the push service accepted a notification.
-pub async fn record_delivery(
-    env: &Env,
-    device_id: i64,
-    reminder_key: &str,
-) -> Result<()> {
+pub async fn record_delivery(env: &Env, device_id: i64, reminder_key: &str) -> Result<()> {
     let db = env.d1("database")?;
 
     db.prepare(

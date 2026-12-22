@@ -1,4 +1,3 @@
-
 use std::time::Duration;
 
 use chrono::{Timelike, Utc};
@@ -7,16 +6,7 @@ use js_sys::Uint8Array;
 use serde::Serialize;
 use serde_json::Value;
 use wasm_bindgen::JsValue;
-use worker::{
-    Env,
-    Error,
-    Fetch,
-    Headers,
-    Method,
-    Request,
-    RequestInit,
-    Result,
-};
+use worker::{Env, Error, Fetch, Headers, Method, Request, RequestInit, Result};
 
 use domain::inject::state::LocalDate;
 
@@ -46,17 +36,11 @@ enum SendOutcome {
 /// Loads the VAPID private key from a Cloudflare secret and derives
 /// the public key that the browser needs.
 fn load_vapid_key(env: &Env) -> Result<webpush::VapidKey> {
-    let private_key = env
-        .secret("VAPID_PRIVATE_KEY")?
-        .to_string();
+    let private_key = env.secret("VAPID_PRIVATE_KEY")?.to_string();
 
     private_key
         .parse::<webpush::VapidKey>()
-        .map_err(|_| {
-            Error::RustError(
-                "The configured VAPID private key is invalid".to_string(),
-            )
-        })
+        .map_err(|_| Error::RustError("The configured VAPID private key is invalid".to_string()))
 }
 
 /// Returns the public VAPID key for the frontend.
@@ -69,9 +53,9 @@ pub fn public_vapid_key(env: &Env) -> Result<String> {
 
 /// Reads and validates an IANA timezone name.
 fn validate_time_zone(time_zone: &str) -> Result<Tz> {
-    time_zone.parse::<Tz>().map_err(|_| {
-        Error::RustError("Invalid IANA timezone".to_string())
-    })
+    time_zone
+        .parse::<Tz>()
+        .map_err(|_| Error::RustError("Invalid IANA timezone".to_string()))
 }
 
 /// Saves a validated browser subscription for an authenticated device.
@@ -83,10 +67,8 @@ pub async fn save_device_subscription(
 ) -> Result<()> {
     validate_time_zone(time_zone)?;
 
-    let subscription: webpush::Subscription =
-        serde_json::from_value(subscription_value.clone()).map_err(|_| {
-            Error::RustError("Invalid push subscription".to_string())
-        })?;
+    let subscription: webpush::Subscription = serde_json::from_value(subscription_value.clone())
+        .map_err(|_| Error::RustError("Invalid push subscription".to_string()))?;
 
     // Real browser subscriptions must use HTTPS endpoints.
     if !subscription.endpoint.starts_with("https://") {
@@ -95,30 +77,18 @@ pub async fn save_device_subscription(
         ));
     }
 
-    subscription.validate().map_err(|_| {
-        Error::RustError("Invalid push subscription keys".to_string())
-    })?;
+    subscription
+        .validate()
+        .map_err(|_| Error::RustError("Invalid push subscription keys".to_string()))?;
 
-    let subscription_json =
-        serde_json::to_string(&subscription).map_err(|_| {
-            Error::RustError("Unable to serialize push subscription".to_string())
-        })?;
+    let subscription_json = serde_json::to_string(&subscription)
+        .map_err(|_| Error::RustError("Unable to serialize push subscription".to_string()))?;
 
-    push_db::save_subscription(
-        env,
-        device_id,
-        &subscription_json,
-        time_zone,
-    )
-    .await
+    push_db::save_subscription(env, device_id, &subscription_json, time_zone).await
 }
 
 /// Updates the stored timezone for a device that has enabled notifications.
-pub async fn update_device_time_zone(
-    env: &Env,
-    device_id: i64,
-    time_zone: &str,
-) -> Result<()> {
+pub async fn update_device_time_zone(env: &Env, device_id: i64, time_zone: &str) -> Result<()> {
     validate_time_zone(time_zone)?;
 
     push_db::update_time_zone(env, device_id, time_zone).await?;
@@ -127,10 +97,7 @@ pub async fn update_device_time_zone(
 }
 
 /// Disables notifications for one authenticated device.
-pub async fn delete_device_subscription(
-    env: &Env,
-    device_id: i64,
-) -> Result<()> {
+pub async fn delete_device_subscription(env: &Env, device_id: i64) -> Result<()> {
     push_db::delete_subscription(env, device_id).await
 }
 
@@ -139,9 +106,7 @@ pub async fn delete_device_subscription(
 ///
 /// Cloudflare Workers supplies its own Fetch implementation. A normal
 /// native HTTP client such as reqwest is not used here.
-fn to_worker_request(
-    request: http::Request<Vec<u8>>,
-) -> Result<Request> {
+fn to_worker_request(request: http::Request<Vec<u8>>) -> Result<Request> {
     let (parts, body) = request.into_parts();
 
     let mut headers = Headers::new();
@@ -149,17 +114,13 @@ fn to_worker_request(
     for (name, value) in parts.headers.iter() {
         // These are transport-managed headers. Do not try to set them
         // manually through the Workers Fetch API.
-        if name == http::header::CONTENT_LENGTH
-            || name == http::header::HOST
-        {
+        if name == http::header::CONTENT_LENGTH || name == http::header::HOST {
             continue;
         }
 
-        let value = value.to_str().map_err(|_| {
-            Error::RustError(
-                "Invalid Web Push request header".to_string(),
-            )
-        })?;
+        let value = value
+            .to_str()
+            .map_err(|_| Error::RustError("Invalid Web Push request header".to_string()))?;
 
         headers.set(name.as_str(), value)?;
     }
@@ -186,26 +147,16 @@ async fn send_web_push(
 ) -> Result<SendOutcome> {
     let key = load_vapid_key(env)?;
 
-    let subject = env
-        .var("VAPID_SUBJECT")?
-        .to_string();
+    let subject = env.var("VAPID_SUBJECT")?.to_string();
 
     let client = webpush::Client::new(key, subject)
-        .map_err(|_| {
-            Error::RustError(
-                "Unable to initialize Web Push client".to_string(),
-            )
-        })?
+        .map_err(|_| Error::RustError("Unable to initialize Web Push client".to_string()))?
         .with_ttl(Duration::from_secs(PUSH_TTL_SECONDS as u64))
         .with_topic(PUSH_TOPIC);
 
     let push_request = client
         .request(subscription, payload)
-        .map_err(|_| {
-            Error::RustError(
-                "Unable to create encrypted Web Push request".to_string(),
-            )
-        })?;
+        .map_err(|_| Error::RustError("Unable to create encrypted Web Push request".to_string()))?;
 
     let worker_request = to_worker_request(push_request)?;
 
@@ -221,16 +172,14 @@ async fn send_web_push(
 
     let response_body = response.text().await.unwrap_or_default();
 
-    let status_code = http::StatusCode::from_u16(status).map_err(|_| {
-        Error::RustError("Invalid push service HTTP status".to_string())
-    })?;
+    let status_code = http::StatusCode::from_u16(status)
+        .map_err(|_| Error::RustError("Invalid push service HTTP status".to_string()))?;
 
-    webpush::check_response(status_code, response_body.as_bytes())
-        .map_err(|_| {
-            Error::RustError(format!(
-                "Push service rejected notification (HTTP {status})"
-            ))
-        })?;
+    webpush::check_response(status_code, response_body.as_bytes()).map_err(|_| {
+        Error::RustError(format!(
+            "Push service rejected notification (HTTP {status})"
+        ))
+    })?;
 
     Ok(SendOutcome::Accepted)
 }
@@ -240,8 +189,7 @@ async fn send_web_push(
 /// This calls the existing injection state service, so the scheduler uses
 /// exactly the same recommended/manual reminder calculation as the UI.
 pub async fn dispatch_due_notifications(env: &Env) -> Result<()> {
-    let subscriptions =
-        push_db::list_active_subscriptions(env).await?;
+    let subscriptions = push_db::list_active_subscriptions(env).await?;
 
     for record in subscriptions {
         let device_id = record.device_id;
@@ -258,35 +206,25 @@ pub async fn dispatch_due_notifications(env: &Env) -> Result<()> {
     Ok(())
 }
 
-async fn process_subscription(
-    env: &Env,
-    record: push_db::PushSubscriptionRecord,
-) -> Result<()> {
+async fn process_subscription(env: &Env, record: push_db::PushSubscriptionRecord) -> Result<()> {
     let device_id = record.device_id;
 
     let time_zone = validate_time_zone(&record.time_zone)?;
 
-    let subscription: webpush::Subscription =
-        serde_json::from_str(&record.subscription_json).map_err(|_| {
-            Error::RustError("Stored push subscription is invalid".to_string())
-        })?;
+    let subscription: webpush::Subscription = serde_json::from_str(&record.subscription_json)
+        .map_err(|_| Error::RustError("Stored push subscription is invalid".to_string()))?;
 
     let now = Utc::now().with_timezone(&time_zone);
 
     // The existing injection service expects the device's local date.
     let today_string = now.format("%Y-%m-%d").to_string();
 
-    let today = LocalDate::parse(&today_string).map_err(|_| {
-        Error::RustError("Unable to parse local date".to_string())
-    })?;
+    let today = LocalDate::parse(&today_string)
+        .map_err(|_| Error::RustError("Unable to parse local date".to_string()))?;
 
     let state = inject::get_state(env, today)
         .await
-        .map_err(|_| {
-            Error::RustError(
-                "Unable to calculate injection reminder".to_string(),
-            )
-        })?;
+        .map_err(|_| Error::RustError("Unable to calculate injection reminder".to_string()))?;
 
     let reminder = state.scheduled_reminder;
 
@@ -295,10 +233,7 @@ async fn process_subscription(
 
     // ISO date and 24-hour HH:MM strings compare lexicographically.
     let due = reminder.date < current_date
-        || (
-            reminder.date == current_date
-                && reminder.time <= current_time
-        );
+        || (reminder.date == current_date && reminder.time <= current_time);
 
     if !due {
         return Ok(());
@@ -314,10 +249,7 @@ async fn process_subscription(
 
     let reminder_key = format!(
         "{}|{}|{}|{}",
-        reminder.date,
-        reminder.time,
-        reminder.source,
-        last_injection_id
+        reminder.date, reminder.time, reminder.source, last_injection_id
     );
 
     if push_db::has_delivery(env, device_id, &reminder_key).await? {
@@ -332,18 +264,12 @@ async fn process_subscription(
         url: "inject",
     };
 
-    let payload_json = serde_json::to_vec(&payload).map_err(|_| {
-        Error::RustError("Unable to encode notification".to_string())
-    })?;
+    let payload_json = serde_json::to_vec(&payload)
+        .map_err(|_| Error::RustError("Unable to encode notification".to_string()))?;
 
     match send_web_push(env, &subscription, &payload_json).await? {
         SendOutcome::Accepted => {
-            push_db::record_delivery(
-                env,
-                device_id,
-                &reminder_key,
-            )
-            .await?;
+            push_db::record_delivery(env, device_id, &reminder_key).await?;
         }
 
         SendOutcome::ExpiredSubscription => {

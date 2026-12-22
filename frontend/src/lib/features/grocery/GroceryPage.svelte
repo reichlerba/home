@@ -6,8 +6,10 @@
     import {
         addGroceryItem,
         clearPurchasedGroceryItems,
+        decrementGrocerySuggestion,
         deleteGroceryItem,
         getGroceryState,
+        removeGrocerySuggestion,
         setGroceryItemChecked,
         updateGroceryItem
     } from './api';
@@ -304,6 +306,52 @@
         }
     }
 
+    async function decrementSuggestion(suggestionName: string): Promise<void> {
+        if (saving) return;
+
+        saving = true;
+        error = '';
+        message = '';
+
+        try {
+            await decrementGrocerySuggestion(suggestionName);
+            await refreshState();
+            message = `Decreased the purchase count for ${suggestionName}.`;
+        } catch (e) {
+            error = e instanceof Error
+                ? e.message
+                : 'Unable to decrease suggestion count.';
+        } finally {
+            saving = false;
+        }
+    }
+
+    async function removeSuggestion(suggestionName: string): Promise<void> {
+        if (saving) return;
+
+        const confirmed = window.confirm(
+            `Remove "${suggestionName}" from frequently purchased?`
+        );
+
+        if (!confirmed) return;
+
+        saving = true;
+        error = '';
+        message = '';
+
+        try {
+            await removeGrocerySuggestion(suggestionName);
+            await refreshState();
+            message = `${suggestionName} removed from frequently purchased.`;
+        } catch (e) {
+            error = e instanceof Error
+                ? e.message
+                : 'Unable to remove suggestion.';
+        } finally {
+            saving = false;
+        }
+    }
+
     onMount(() => {
         void load();
 
@@ -360,18 +408,40 @@
 
                 <div class="suggestions">
                     {#each groceryState.suggestions as suggestion (suggestion.name.toLowerCase())}
-                        <button
-                            class="suggestion"
-                            onclick={() => addSuggestion(suggestion.name)}
-                            disabled={saving}
-                            title={`${suggestion.purchase_count} purchases`}
-                        >
-                            <span>{suggestion.name}</span>
-                            <span class="suggestion-count">
-                                {suggestion.purchase_count}
-                            </span>
-                            <span aria-hidden="true">+</span>
-                        </button>
+                        <div class="suggestion">
+                            <button
+                                class="suggestion-add"
+                                onclick={() => addSuggestion(suggestion.name)}
+                                disabled={saving}
+                                title={`Add ${suggestion.name} to the grocery list`}
+                            >
+                                <span>{suggestion.name}</span>
+                                <span class="suggestion-count">
+                                    {suggestion.purchase_count}
+                                </span>
+                                <span aria-hidden="true">+</span>
+                            </button>
+
+                            <button
+                                class="suggestion-action"
+                                onclick={() => decrementSuggestion(suggestion.name)}
+                                disabled={saving || suggestion.purchase_count === 0}
+                                aria-label={`Decrease ${suggestion.name} purchase count`}
+                                title="Decrease purchase count"
+                            >
+                                −
+                            </button>
+
+                            <button
+                                class="suggestion-action suggestion-remove"
+                                onclick={() => removeSuggestion(suggestion.name)}
+                                disabled={saving}
+                                aria-label={`Remove ${suggestion.name} from frequently purchased`}
+                                title="Remove suggestion"
+                            >
+                                ×
+                            </button>
+                        </div>
                     {/each}
                 </div>
             </section>
@@ -681,12 +751,22 @@
     .suggestion {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.15rem;
         min-height: 2.4rem;
-        padding: 0.45rem 0.7rem;
+        padding: 0.2rem 0.35rem 0.2rem 0.65rem;
         border: 1px solid #cbd5e1;
         border-radius: 999px;
         background: #f4f7fb;
+        color: #183b72;
+    }
+
+    .suggestion-add {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2rem;
+        padding: 0.15rem 0.2rem;
+        background: transparent;
         color: #183b72;
         font-size: 0.9rem;
     }
@@ -694,6 +774,25 @@
     .suggestion-count {
         color: #68778b;
         font-size: 0.75rem;
+    }
+
+    .suggestion-action {
+        display: grid;
+        place-items: center;
+        width: 1.8rem;
+        min-height: 1.8rem;
+        padding: 0;
+        border-radius: 50%;
+        background: #e2e8f0;
+        color: #26364b;
+        font-size: 1.1rem;
+        line-height: 1;
+    }
+
+    .suggestion-remove {
+        background: transparent;
+        color: #a32b2b;
+        font-size: 1.25rem;
     }
 
     .muted {

@@ -61,3 +61,21 @@ export async function clearPurchasedGroceryItems(): Promise<GroceryClearedRespon
         '/api/grocery/purchased'
     );
 }
+
+export async function decrementGrocerySuggestion(
+    name: string
+): Promise<GroceryUpdatedResponse> {
+    return apiPost<GroceryUpdatedResponse>(
+        '/api/grocery/suggestions/decrement',
+        { name }
+    );
+}
+
+export async function removeGrocerySuggestion(
+    name: string
+): Promise<GroceryDeletedResponse> {
+    return apiPost<GroceryDeletedResponse>(
+        '/api/grocery/suggestions/remove',
+        { name }
+    );
+}

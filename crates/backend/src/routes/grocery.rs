@@ -29,10 +29,16 @@ struct CheckedRequest {
     checked: bool,
 }
 
+#[derive(Deserialize)]
+struct SuggestionRequest {
+    name: String,
+}
+
 fn service_error(error: GroceryServiceError) -> Result<Response> {
     match error {
         GroceryServiceError::InvalidInput(message) => json_error(message, 400),
         GroceryServiceError::NotFound => json_error("Grocery item not found", 404),
+        GroceryServiceError::SuggestionNotFound => json_error("Grocery suggestion not found", 404),
         GroceryServiceError::Database(error) => {
             worker::console_error!("Grocery database error: {:?}", error);
             json_error("Grocery operation failed", 500)
@@ -140,6 +146,47 @@ pub(super) async fn handle_clear_purchased(request: &Request, env: &Env) -> Resu
     match grocery::clear_purchased(env).await {
         Ok(()) => Response::from_json(&serde_json::json!({
             "cleared": true
+        })),
+        Err(error) => service_error(error),
+    }
+}
+
+/// POST /api/grocery/suggestions/decrement
+pub(super) async fn handle_decrement_suggestion(
+    request: &mut Request,
+    env: &Env,
+) -> Result<Response> {
+    if authenticated_device_id(request, env).await?.is_none() {
+        return json_error("Authentication required", 401);
+    }
+
+    let body = match request.json::<SuggestionRequest>().await {
+        Ok(body) => body,
+        Err(_) => return json_error("Invalid JSON request body", 400),
+    };
+
+    match grocery::decrement_suggestion(env, &body.name).await {
+        Ok(()) => Response::from_json(&serde_json::json!({
+            "updated": true
+        })),
+        Err(error) => service_error(error),
+    }
+}
+
+/// POST /api/grocery/suggestions/remove
+pub(super) async fn handle_remove_suggestion(request: &mut Request, env: &Env) -> Result<Response> {
+    if authenticated_device_id(request, env).await?.is_none() {
+        return json_error("Authentication required", 401);
+    }
+
+    let body = match request.json::<SuggestionRequest>().await {
+        Ok(body) => body,
+        Err(_) => return json_error("Invalid JSON request body", 400),
+    };
+
+    match grocery::delete_suggestion(env, &body.name).await {
+        Ok(()) => Response::from_json(&serde_json::json!({
+            "deleted": true
         })),
         Err(error) => service_error(error),
     }

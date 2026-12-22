@@ -236,6 +236,15 @@ pub async fn handle(request: &mut Request, env: &Env) -> Result<Response> {
 
         ("DELETE", "/api/grocery/purchased") => grocery::handle_clear_purchased(request, env).await,
 
+        // Frequently purchased suggestion management.
+        ("POST", "/api/grocery/suggestions/decrement") => {
+            grocery::handle_decrement_suggestion(request, env).await
+        }
+
+        ("POST", "/api/grocery/suggestions/remove") => {
+            grocery::handle_remove_suggestion(request, env).await
+        }
+
         ("PUT", path) if path.starts_with("/api/grocery/") => {
             let id_text = path.trim_start_matches("/api/grocery/");
 

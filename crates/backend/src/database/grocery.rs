@@ -314,3 +314,43 @@ pub async fn delete_expired_items(env: &Env, now_ms: i64) -> Result<()> {
 
     Ok(())
 }
+
+/// Decreases a suggestion's purchase count by one, without going below zero.
+pub async fn decrement_suggestion(env: &Env, name: &str) -> Result<bool> {
+    let db = env.d1("database")?;
+
+    let updated = db
+        .prepare(
+            "
+            UPDATE grocery_suggestions
+            SET purchase_count = MAX(0, purchase_count - 1)
+            WHERE normalized_name = lower(trim(?1))
+            RETURNING normalized_name
+            ",
+        )
+        .bind(&[JsValue::from_str(name)])?
+        .first::<serde_json::Value>(None)
+        .await?;
+
+    Ok(updated.is_some())
+}
+
+/// Permanently removes a frequently purchased suggestion.
+/// This does not delete or modify any grocery-list items.
+pub async fn delete_suggestion(env: &Env, name: &str) -> Result<bool> {
+    let db = env.d1("database")?;
+
+    let deleted = db
+        .prepare(
+            "
+            DELETE FROM grocery_suggestions
+            WHERE normalized_name = lower(trim(?1))
+            RETURNING normalized_name
+            ",
+        )
+        .bind(&[JsValue::from_str(name)])?
+        .first::<serde_json::Value>(None)
+        .await?;
+
+    Ok(deleted.is_some())
+}

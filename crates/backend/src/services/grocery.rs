@@ -11,6 +11,7 @@ use crate::database::grocery::{
 pub enum GroceryServiceError {
     InvalidInput(&'static str),
     NotFound,
+    SuggestionNotFound,
     Database(Error),
 }
 
@@ -233,5 +234,41 @@ pub async fn clear_purchased(env: &Env) -> Result<(), GroceryServiceError> {
 pub async fn cleanup_expired(env: &Env) -> Result<(), GroceryServiceError> {
     let now_ms = js_sys::Date::now() as i64;
     grocery::delete_expired_items(env, now_ms).await?;
+    Ok(())
+}
+
+pub async fn decrement_suggestion(env: &Env, name: &str) -> Result<(), GroceryServiceError> {
+    let name = name.trim();
+
+    if name.is_empty() || name.chars().count() > 120 {
+        return Err(GroceryServiceError::InvalidInput(
+            "Suggestion name must be between 1 and 120 characters",
+        ));
+    }
+
+    let updated = grocery::decrement_suggestion(env, name).await?;
+
+    if !updated {
+        return Err(GroceryServiceError::SuggestionNotFound);
+    }
+
+    Ok(())
+}
+
+pub async fn delete_suggestion(env: &Env, name: &str) -> Result<(), GroceryServiceError> {
+    let name = name.trim();
+
+    if name.is_empty() || name.chars().count() > 120 {
+        return Err(GroceryServiceError::InvalidInput(
+            "Suggestion name must be between 1 and 120 characters",
+        ));
+    }
+
+    let deleted = grocery::delete_suggestion(env, name).await?;
+
+    if !deleted {
+        return Err(GroceryServiceError::SuggestionNotFound);
+    }
+
     Ok(())
 }

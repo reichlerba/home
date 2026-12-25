@@ -40,7 +40,7 @@
         aria-label="Home"
         aria-current={homeActive ? 'page' : undefined}
     >
-        <span class="nav-icon" aria-hidden="true">🏠</span>
+        <span class="nav-icon" aria-hidden="true">🕑</span>
         <span>Home</span>
     </a>
 

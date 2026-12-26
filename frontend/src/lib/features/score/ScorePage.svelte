@@ -12,6 +12,7 @@
         calculateTotals,
         createGame,
         getPlayerRankings,
+        getPlayerTurnNums,
         recordScore,
         recordSkip,
         removePlayer,
@@ -50,6 +51,10 @@
 
     const rankings = $derived(
         game ? getPlayerRankings(game) : {}
+    );
+
+    const turnNums = $derived(
+        game ? getPlayerTurnNums(game) : {}
     );
 
     const playerNames = $derived(
@@ -405,6 +410,7 @@
                 players={game.players}
                 {totals}
                 {rankings}
+                {turnNums}
                 disabled={saving}
                 canScore={parsedAmount !== null}
                 {editingPlayerId}

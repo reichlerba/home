@@ -10,6 +10,7 @@
         players,
         totals,
         rankings,
+        turnNums,
         disabled,
         canScore,
         editingPlayerId,
@@ -21,6 +22,7 @@
         players: ScorePlayer[];
         totals: Record<string, number>;
         rankings: Record<string, number>;
+        turnNums: Record<string, number>;
         disabled: boolean;
         canScore: boolean;
         editingPlayerId: string | null;
@@ -39,7 +41,7 @@
             <li>
                 <div class="player-main">
                     <div class="player-identity">
-                        <span class="turn-number">
+                        <span class="rank">
                             {rankings[player.id] === 1 ? 
                                 '🥇'
                                 : rankings[player.id] === 2 ? 
@@ -52,6 +54,9 @@
 
                         <div class="player-name">
                             <strong>{player.name}</strong>
+                            <span class="turn">
+                                {turnNums[player.id] ?? '—'} turn{turnNums[player.id] === 1 ? '' : 's'}
+                            </span>
                         </div>
                     </div>
 
@@ -123,11 +128,6 @@
         font-size: 1.1rem;
     }
 
-    .muted {
-        color: #666;
-        font-size: 0.88rem;
-    }
-
     .players {
         margin: 0;
         padding: 0;
@@ -157,7 +157,7 @@
         min-width: 0;
     }
 
-    .turn-number {
+    .rank {
         display: grid;
         flex: 0 0 auto;
         place-items: center;

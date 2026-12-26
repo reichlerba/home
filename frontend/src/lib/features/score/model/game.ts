@@ -172,6 +172,23 @@ export function getPlayerRankings(
     return rankings;
 }
 
+export function getPlayerTurnNums(
+    game: ScoreGame
+): Record<string, number> {
+    const turnNums: Record<string, number> = {};
+
+    for (const player of game.players) {
+        turnNums[player.id] = 0;
+    }
+
+    for (const event of game.events) {
+        turnNums[event.playerId] =
+            (turnNums[event.playerId] ?? 0) + 1;
+    }
+
+    return turnNums;
+}
+
 export function recordScore(
     game: ScoreGame,
     playerId: string,

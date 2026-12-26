@@ -399,11 +399,6 @@
                         disabled={saving}
                     />
                 </label>
-
-                <p class="muted">
-                    Enter the amount once, then use Add or Subtract beside
-                    each player. The amount stays entered for the next action.
-                </p>
             </section>
 
             <PlayerList

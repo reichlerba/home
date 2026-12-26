@@ -34,23 +34,24 @@
 <section class="panel">
     <h2>Players</h2>
 
-    <p class="muted">
-        Turn order is preserved here. The rank shown beside each player
-        reflects their score, not their position in the list.
-    </p>
-
     <ol class="players">
         {#each players as player, index (player.id)}
             <li>
                 <div class="player-main">
                     <div class="player-identity">
-                        <span class="turn-number">{index + 1}</span>
+                        <span class="turn-number">
+                            {rankings[player.id] === 1 ? 
+                                '🥇'
+                                : rankings[player.id] === 2 ? 
+                                    '🥈'
+                                    : rankings[player.id] === 3 ? 
+                                        '🥉' 
+                                        : rankings[player.id]
+                            }
+                        </span>
 
                         <div class="player-name">
                             <strong>{player.name}</strong>
-                            <span class="rank">
-                                Rank #{rankings[player.id] ?? '—'}
-                            </span>
                         </div>
                     </div>
 
@@ -165,7 +166,7 @@
         border-radius: 50%;
         background: #e8edf4;
         color: #26364b;
-        font-size: 0.85rem;
+        font-size: 1.00rem;
         font-weight: 700;
     }
 
@@ -179,7 +180,7 @@
         overflow-wrap: anywhere;
     }
 
-    .rank {
+    .turn {
         color: #666;
         font-size: 0.78rem;
     }
